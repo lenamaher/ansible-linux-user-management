@@ -1,0 +1,74 @@
+# Create a Linux (Ubuntu) user with sudo access and an SSH public key.
+#
+# Example:
+#   ansible-playbook linux-create-user.yaml -i inventory/aws_ec2.example.yml \
+#     --extra-vars "new_username=jdoe new_user_password=CHANGEME \
+#     public_key='ssh-ed25519 AAAA...replace-with-a-real-public-key'"
+#
+# Prefer Ansible Vault or --ask-vault-pass over passing the password in plain text.
+---
+- name: Create Linux user with sudo and SSH key
+  hosts: all
+  gather_facts: true
+  become: true
+
+  # Pass these as --extra-vars (or define in group_vars):
+  #   new_username, new_user_password, public_key
+
+  tasks:
+    - name: Validate OS is Ubuntu
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution == "Ubuntu"
+        fail_msg: "This playbook requires Ubuntu"
+
+    - name: Validate required variables
+      ansible.builtin.assert:
+        that:
+          - new_username is defined and new_username != ""
+          - new_user_password is defined and new_user_password != ""
+          - public_key is defined and public_key != ""
+          - public_key | regex_search('^ssh-(rsa|dss|ed25519|ecdsa-sha2)') is not none
+        fail_msg: "new_username, new_user_password, and a valid public_key are required"
+
+    - name: Check if the user already exists
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ new_username }}"
+      register: user_check
+      failed_when: false
+
+    - name: Skip if the user already exists
+      ansible.builtin.debug:
+        msg: "User '{{ new_username }}' already exists. Skipping."
+      when: new_username in (user_check.ansible_facts.getent_passwd | default({}))
+
+    - name: Create user, configure sudo, and add SSH key
+      when: new_username not in (user_check.ansible_facts.getent_passwd | default({}))
+      block:
+        - name: Create user with password and sudo group
+          ansible.builtin.user:
+            name: "{{ new_username }}"
+            password: "{{ new_user_password | password_hash('sha512') }}"
+            groups: sudo
+            append: true
+            shell: /bin/bash
+            create_home: true
+            state: present
+            update_password: on_create
+          no_log: true
+
+        - name: Create .ssh directory
+          ansible.builtin.file:
+            path: "/home/{{ new_username }}/.ssh"
+            state: directory
+            owner: "{{ new_username }}"
+            group: "{{ new_username }}"
+            mode: "0700"
+
+        - name: Add public key to authorized_keys
+          ansible.posix.authorized_key:
+            user: "{{ new_username }}"
+            key: "{{ public_key }}"
+            state: present
+            exclusive: false

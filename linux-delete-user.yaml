@@ -1,0 +1,22 @@
+# Delete a Linux user and their home directory.
+#
+# Example:
+#   ansible-playbook linux-delete-user.yaml -i inventory/aws_ec2.example.yml \
+#     --extra-vars "username_to_delete=jdoe"
+---
+- name: Delete Linux user
+  hosts: all
+  become: true
+
+  tasks:
+    - name: Validate the target username is provided
+      ansible.builtin.assert:
+        that:
+          - username_to_delete is defined and username_to_delete != ""
+        fail_msg: "username_to_delete is required"
+
+    - name: Delete user and home directory
+      ansible.builtin.user:
+        name: "{{ username_to_delete }}"
+        state: absent
+        remove: true

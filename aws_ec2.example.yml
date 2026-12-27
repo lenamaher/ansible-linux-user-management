@@ -1,0 +1,16 @@
+# Example AWS dynamic inventory (amazon.aws.aws_ec2 plugin).
+# Replace the region and tag filters with your own.
+# Docs: https://docs.ansible.com/ansible/latest/collections/amazon/aws/aws_ec2_inventory.html
+plugin: amazon.aws.aws_ec2
+regions:
+  - us-east-1
+filters:
+  tag:Environment: dev
+  instance-state-name: running
+keyed_groups:
+  - key: tags.Role
+    prefix: role
+hostnames:
+  - private-ip-address
+compose:
+  ansible_host: private_ip_address
